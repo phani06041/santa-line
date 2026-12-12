@@ -146,7 +146,7 @@ def _render_page() -> str:
         under = f"Opens Messages to <b>{pretty}</b>. iPhone + iMessage."
     else:
         href, attrs = "#try", 'aria-disabled="true"'
-        under = "The texting number goes live soon. Meanwhile, try the bot below."
+        under = "The texting number goes live soon. Meanwhile, try it in your browser."
     return (_PAGE.replace("{{SMS_HREF}}", href).replace("{{CTA_ATTRS}}", attrs)
             .replace("{{UNDER_TEXT}}", under))
 

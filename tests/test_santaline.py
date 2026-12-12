@@ -317,3 +317,5 @@ def test_companion_page(client, monkeypatch):
     assert 'href="sms:+14155550199?&body=START"' in html and "+1 (415) 555-0199" in html
     # START button sits above the how-it-works section
     assert html.index("Text START") < html.index("How it works")
+    # the browser demo opens from a hero button, above the fold too
+    assert 'id="openBot"' in html and html.index('id="openBot"') < html.index("How it works")
