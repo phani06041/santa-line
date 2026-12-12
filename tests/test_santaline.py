@@ -1,4 +1,5 @@
 import base64
+import re
 import datetime as dt
 import json
 import random
@@ -319,3 +320,68 @@ def test_companion_page(client, monkeypatch):
     assert html.index("Text START") < html.index("How it works")
     # the browser demo opens from a hero button, above the fold too
     assert 'id="openBot"' in html and html.index('id="openBot"') < html.index("How it works")
+
+
+# ------------------------------------------------------------------ budget
+
+def _hook(client, monkeypatch, **env):
+    secret = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    monkeypatch.setenv("LINQ_WEBHOOK_SECRET", secret)
+    for k, v in env.items():
+        monkeypatch.setenv(k, str(v))
+    sent = []
+    monkeypatch.setattr(linq, "send", lambda to, text, idempotency_key=None: sent.append((to, text)))
+    n = {"i": 0}
+    def text(sender, msg):
+        n["i"] += 1
+        ev = linq_event(sender, msg); ev["event_id"] = f"evt_{n['i']}"
+        body = json.dumps(ev).encode()
+        r = client.post("/webhooks/linq", content=body, headers=_signed(secret, body, msg_id=f"m{n['i']}"))
+        assert r.status_code == 200
+    return text, sent
+
+
+def test_budget_stranger_and_hourly_limits(client, monkeypatch):
+    text, sent = _hook(client, monkeypatch, SANTA_STRANGER_DAILY=2, SANTA_PHONE_HOURLY=3)
+    for _ in range(5):
+        text("+15550000001", "spam spam")
+    assert len(sent) == 2  # stranger gets 2 replies a day, then silence
+    text("+15550000002", "NEW Party $20 24 Dec")
+    code = re.search(r"SANTA-\w+", sent[-1][1]).group(0)
+    for _ in range(4):
+        text("+15550000002", "STATUS")
+    assert len(sent) == 2 + 3  # members: 3 replies per hour
+
+
+def test_budget_total_cap_and_reserve(client, monkeypatch):
+    text, sent = _hook(client, monkeypatch, SANTA_TOTAL_CAP=6, SANTA_RESERVE=4, SANTA_STRANGER_DAILY=5)
+    text("+15550000010", "NEW Party")
+    code = re.search(r"SANTA-\w+", sent[-1][1]).group(0)
+    text("+15550000011", "hello")            # 4 left after this -> reserve kicks in
+    text("+15550000012", "hello")            # stranger inside reserve: dropped
+    assert len(sent) == 2
+    text("+15550000013", f"JOIN {code} Ravi")  # joining is still allowed
+    text("+15550000010", "STATUS")             # member still served
+    assert len(sent) == 4
+    assert client.get("/api/health").json()["messages"]["left_total"] == 2
+
+
+def test_draw_blocked_when_budget_too_small(client, monkeypatch):
+    text, sent = _hook(client, monkeypatch, SANTA_TOTAL_CAP=7, SANTA_RESERVE=0)
+    text("+15550000020", "NEW Party")
+    code = re.search(r"SANTA-\w+", sent[-1][1]).group(0)
+    for i, nm in enumerate(["Ana", "Ben", "Cy"]):
+        text(f"+1555000003{i}", f"JOIN {code} {nm}")
+    assert len(sent) == 4
+    text("+15550000020", "DRAW")   # needs 4, only 3 left
+    assert "out of messages" in sent[-1][1]
+    with db.tx() as c:
+        assert c.execute("SELECT drawn FROM groups").fetchone()["drawn"] == 0
+
+
+def test_invite_only_new(client, monkeypatch):
+    text, sent = _hook(client, monkeypatch, SANTA_ORGANISERS="+1 555 000 0040")
+    text("+15550000041", "NEW Party")
+    assert "invite-only" in sent[-1][1]
+    text("+15550000040", "NEW Party")
+    assert "Your code" in sent[-1][1]

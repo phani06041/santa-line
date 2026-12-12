@@ -17,6 +17,22 @@ data lives in a free [Turso](https://turso.tech) database (libsql embedded repli
 writes go to Turso). Locally, leave the Turso vars blank and a plain SQLite file is used.
 `/api/health` shows `"db": "turso"` when connected. See DEPLOY steps in the project thread.
 
+## Message budget (Linq sandbox = 100 messages)
+Real texts go through `santaline/budget.py` before any reply. Dropped texts get **no** reply,
+since even a "slow down" message would cost one. Tune on Render without code changes:
+
+| Env | Default | Meaning |
+|---|---|---|
+| `SANTA_TOTAL_CAP` | 90 | Lifetime replies. Lower it by whatever you already spent testing. |
+| `SANTA_DAILY_CAP` | 40 | Replies per UTC day. |
+| `SANTA_RESERVE` | 20 | When this few are left, only people already in a group (plus JOIN/NEW) get replies. |
+| `SANTA_PHONE_HOURLY` | 8 | Replies to one number per hour. |
+| `SANTA_STRANGER_DAILY` | 2 | Replies per day to a number that isn't in any group. |
+| `SANTA_ORGANISERS` | empty | If set (comma-separated numbers), only they can NEW. Everyone else can only JOIN with a code. |
+
+DRAW is refused (one short reply) if the budget can't deliver every member's message.
+`/api/health` shows `messages.sent_total / left_total / left_today`.
+
 ## Endpoints
 - `GET /api/health` → `{"ok": true}`
 - `GET /api/turns?limit=5&source=all|linq|brain` → last turns, redacted at write time

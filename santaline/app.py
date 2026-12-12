@@ -13,7 +13,8 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from . import db, linq, telemetry
+from . import budget, db, linq, telemetry
+from .handler import Outbound
 from .handler import handle
 
 log = logging.getLogger("santaline")
@@ -33,7 +34,7 @@ app = FastAPI(title="Santa Line", docs_url=None, redoc_url=None, lifespan=lifesp
 def health():
     with db.tx() as c:
         c.execute("SELECT 1")
-    return {"ok": True, "service": "santa-line", "db": db.backend()}
+    return {"ok": True, "service": "santa-line", "db": db.backend(), "messages": budget.usage()}
 
 
 @app.get("/api/turns")
@@ -93,9 +94,21 @@ def _process_webhook(payload: dict):
         return
     event_id, sender, text = parsed
     telemetry.track_user(sender)  # real texters only; raw number as Linq sent it
-    for i, o in enumerate(handle(sender, text, source="linq")):
+    decision = budget.check(sender, text)
+    if decision.action == "drop":
+        log.info("no reply (%s)", decision.reason)
+        return
+    if decision.action == "canned":
+        outs = [Outbound(sender, decision.text)]
+    else:
+        outs = handle(sender, text, source="linq")
+    for i, o in enumerate(outs):
+        if not budget.can_send():
+            log.warning("message budget used up; %d replies not sent", len(outs) - i)
+            break
         try:
             linq.send(o.to, o.text, idempotency_key=f"{event_id}:{i}")
+            budget.record(o.to)
         except Exception:
             log.exception("send failed")
 

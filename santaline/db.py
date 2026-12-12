@@ -57,6 +57,13 @@ CREATE TABLE IF NOT EXISTS webhook_seen (
     id TEXT PRIMARY KEY,
     ts REAL NOT NULL
 );
+-- One row per real iMessage sent, for the sandbox message budget.
+CREATE TABLE IF NOT EXISTS send_log (
+    id INTEGER PRIMARY KEY,
+    ts REAL NOT NULL,
+    phone_hash TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_send_log_ts ON send_log(ts);
 CREATE INDEX IF NOT EXISTS idx_members_group ON members(group_id);
 CREATE INDEX IF NOT EXISTS idx_turns_ts ON turns(ts);
 """
