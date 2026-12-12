@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Santa Line · Secret Santa by text</title>
+<meta name="description" content="Run your whole Secret Santa over iMessage. No app, no signup.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
+<style>
+  :root {
+    --bg: #fbf7f2; --ink: #1f1a17; --muted: #6b625b; --card: #ffffff; --line: #ece4da;
+    --red: #c8102e; --red-ink: #ffffff; --green: #1f6f4a; --bubble-in: #e9e9eb; --bubble-out: #0a84ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14110f; --ink: #f4eee8; --muted: #a89e95; --card: #1e1a17; --line: #2f2925;
+            --bubble-in: #2c2c2e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  main { max-width: 680px; margin: 0 auto; padding: 28px 20px 64px; }
+  header { text-align: center; padding: 12px 0 8px; }
+  .logo { font-size: 56px; line-height: 1; }
+  h1 { font-size: 34px; margin: 10px 0 6px; letter-spacing: -0.02em; }
+  .tag { color: var(--muted); margin: 0 auto 22px; max-width: 30em; font-size: 18px; }
+  .cta { display: block; width: 100%; max-width: 420px; margin: 0 auto; padding: 18px 20px;
+         background: var(--red); color: var(--red-ink); text-decoration: none; text-align: center;
+         font-size: 22px; font-weight: 700; border-radius: 16px; box-shadow: 0 6px 18px rgba(200,16,46,.25); }
+  .cta:active { transform: translateY(1px); }
+  .cta[aria-disabled="true"] { opacity: .55; pointer-events: none; }
+  .under { text-align: center; color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+  .under b { color: var(--ink); }
+  section { margin-top: 40px; }
+  h2 { font-size: 20px; margin: 0 0 12px; }
+  ol.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  ol.steps li { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+                display: grid; grid-template-columns: 32px 1fr; gap: 10px; align-items: start; }
+  .n { font-size: 22px; line-height: 1.2; }
+  code { font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--line);
+         padding: 1px 6px; border-radius: 6px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 500; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+  .thread { display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
+  .msg { max-width: 82%; padding: 8px 12px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word; font-size: 15px; }
+  .msg.in { align-self: flex-end; background: var(--bubble-out); color: #fff; border-bottom-right-radius: 6px; }
+  .msg.out { align-self: flex-start; background: var(--bubble-in); border-bottom-left-radius: 6px; }
+  .who { font-size: 11px; color: var(--muted); margin: 4px 8px -2px; }
+  .who.in { align-self: flex-end; } .who.out { align-self: flex-start; }
+  .empty { color: var(--muted); text-align: center; padding: 30px 0; font-size: 14px; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .try form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .try select { flex-basis: 100%; }
+  .try input, .try select { font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+                            background: var(--bg); color: var(--ink); }
+  .try input { flex: 1; min-width: 0; }
+  .try button { font: inherit; font-weight: 600; padding: 10px 16px; border: 0; border-radius: 10px;
+                background: var(--ink); color: var(--bg); cursor: pointer; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chips button { font: 13px ui-monospace, Menlo, monospace; padding: 5px 9px; border-radius: 999px;
+                  border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  footer { margin-top: 48px; text-align: center; color: var(--muted); font-size: 13px; }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo" aria-hidden="true">🎅</div>
+    <h1>Santa Line</h1>
+    <p class="tag">Run your whole Secret Santa by text. No app, no signup, no spreadsheet.</p>
+    <a class="cta" id="cta" href="{{SMS_HREF}}" {{CTA_ATTRS}}>🎅 Text START</a>
+    <p class="under">{{UNDER_TEXT}}</p>
+  </header>
+
+  <section aria-labelledby="how">
+    <h2 id="how">How it works</h2>
+    <ol class="steps">
+      <li><span class="n">🎄</span><div>Organiser texts <code>NEW Office Party ₹1000 24 Dec</code> and gets a join code.</div></li>
+      <li><span class="n">✉️</span><div>Friends text <code>JOIN SANTA-7K2Q Priya</code>, then <code>WISH books, dark chocolate</code>.</div></li>
+      <li><span class="n">🎲</span><div>Organiser texts <code>DRAW</code>. Everyone privately learns who they're Santa for, with their wishlist.</div></li>
+      <li><span class="n">🤫</span><div><code>ASK do you like fiction?</code> goes to your giftee anonymously. They answer with <code>REPLY</code>.</div></li>
+      <li><span class="n">🎁</span><div><code>BOUGHT</code> when you're done. <code>STATUS</code> shows who's in and days left.</div></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="mirror">
+    <h2 id="mirror">Live from the line <span class="live"><span class="dot"></span>last 5 messages</span></h2>
+    <div class="card"><div class="thread" id="thread"><div class="empty">Loading…</div></div></div>
+    <p class="note">Names become "Santa A, B…"; phone numbers, emails and join codes are hidden.
+      Turns marked <em>test</em> came from the browser demo below, not real texts.</p>
+  </section>
+
+  <section aria-labelledby="try" class="try">
+    <h2 id="try">No iPhone handy? Try the bot here</h2>
+    <div class="card">
+      <div class="thread" id="demo"><div class="empty">Send a command to talk to the same bot logic. Nothing is texted.</div></div>
+      <form id="f" autocomplete="off">
+        <select id="as" aria-label="Send as">
+          <option value="you">You (organiser)</option>
+          <option value="priya">Priya</option>
+          <option value="ravi">Ravi</option>
+          <option value="meera">Meera</option>
+        </select>
+        <input id="t" placeholder="Type a command…" aria-label="Message" maxlength="300" required>
+        <button>Send</button>
+      </form>
+      <div class="chips" id="chips">
+        <button type="button" data-as="you" data-t="NEW Office Party ₹1000 24 Dec">NEW</button>
+        <button type="button" data-as="priya" data-t="JOIN {code} Priya">Priya joins</button>
+        <button type="button" data-as="ravi" data-t="JOIN {code} Ravi">Ravi joins</button>
+        <button type="button" data-as="priya" data-t="WISH thrillers, dark chocolate">Priya WISH</button>
+        <button type="button" data-as="you" data-t="DRAW">DRAW</button>
+        <button type="button" data-as="ravi" data-t="ASK do you like fiction?">Ravi ASKs</button>
+        <button type="button" data-as="you" data-t="STATUS">STATUS</button>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Built for Merry Shipmas 2026 · <a href="/api/turns">/api/turns</a> · <a href="/api/health">/api/health</a>
+  </footer>
+</main>
+<script>
+(function () {
+  "use strict";
+  var esc = function (s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; };
+
+  // ---- live mirror ----
+  var thread = document.getElementById("thread");
+  function renderTurns(turns) {
+    if (!turns.length) { thread.innerHTML = '<div class="empty">No messages yet. Be the first: text START!</div>'; return; }
+    thread.innerHTML = turns.map(function (t) {
+      var cls = t.direction === "in" ? "in" : "out";
+      var who = t.actor + (t.source === "brain" ? " · test" : "");
+      return '<div class="who ' + cls + '">' + esc(who) + '</div><div class="msg ' + cls + '">' + esc(t.text) + "</div>";
+    }).join("");
+  }
+  function poll() {
+    fetch("/api/turns?limit=5", { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { renderTurns(d.turns || []); })
+      .catch(function () {});
+  }
+  poll(); setInterval(poll, 5000);
+
+  // ---- browser demo (same handler as iMessage, via /api/brain) ----
+  var demo = document.getElementById("demo"), f = document.getElementById("f"),
+      t = document.getElementById("t"), as = document.getElementById("as");
+  var sid = sessionStorage.getItem("santa_sid") || "";
+  var code = "";
+  var names = { you: "You", priya: "Priya", ravi: "Ravi", meera: "Meera" };
+  function add(cls, who, text) {
+    if (demo.querySelector(".empty")) demo.innerHTML = "";
+    demo.insertAdjacentHTML("beforeend",
+      '<div class="who ' + cls + '">' + esc(who) + '</div><div class="msg ' + cls + '">' + esc(text) + "</div>");
+    demo.lastElementChild.scrollIntoView({ block: "nearest" });
+  }
+  function send(who, text) {
+    if (code) text = text.replace("{code}", code);
+    if (text.indexOf("{code}") >= 0) { add("out", "Santa Line", "Start with NEW first, so there's a code to join."); return; }
+    add("in", names[who] || who, text);
+    fetch("/api/brain", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text, session_id: sid || null, as: who }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.session_id) { sid = d.session_id; sessionStorage.setItem("santa_sid", sid); }
+        (d.messages || []).forEach(function (m) {
+          var c = m.text.match(/SANTA-[A-Z0-9]+/); if (c && /code/i.test(m.text)) code = c[0];
+          add("out", "Santa Line → " + (names[m.to] || m.to) + " · " + d.latency_ms + " ms", m.text);
+        });
+        poll();
+      })
+      .catch(function () { add("out", "Santa Line", "Couldn't reach the bot. Try again."); });
+  }
+  f.addEventListener("submit", function (e) { e.preventDefault(); var v = t.value.trim(); if (v) { send(as.value, v); t.value = ""; } });
+  document.getElementById("chips").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (b) send(b.dataset.as, b.dataset.t);
+  });
+})();
+</script>
+</body>
+</html>

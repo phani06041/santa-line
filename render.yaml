@@ -23,6 +23,8 @@ services:
         sync: false
       - key: TURSO_AUTH_TOKEN
         sync: false
+      - key: LINQ_PHONE_NUMBER
+        sync: false                  # your Linq +1 number, shown on the START button
       - key: LINQ_API_KEY
         sync: false
       - key: LINQ_WEBHOOK_SECRET

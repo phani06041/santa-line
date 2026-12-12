@@ -306,3 +306,14 @@ def test_enc_key_accepts_any_secret(monkeypatch):
     for k in ["render-generated-random-string-xyz", Fernet.generate_key().decode()]:
         monkeypatch.setenv("PHONE_ENC_KEY", k)
         assert crypto.decrypt_phone(crypto.encrypt_phone("+14155550101")) == "+14155550101"
+
+
+def test_companion_page(client, monkeypatch):
+    monkeypatch.delenv("LINQ_PHONE_NUMBER", raising=False)
+    html = client.get("/").text
+    assert "Text START" in html and 'aria-disabled="true"' in html and "{{" not in html
+    monkeypatch.setenv("LINQ_PHONE_NUMBER", "+1 (415) 555-0199")
+    html = client.get("/").text
+    assert 'href="sms:+14155550199?&body=START"' in html and "+1 (415) 555-0199" in html
+    # START button sits above the how-it-works section
+    assert html.index("Text START") < html.index("How it works")

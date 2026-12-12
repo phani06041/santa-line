@@ -166,6 +166,9 @@ def _active_group(c, ph):
 
 
 def _set_active(c, ph, gid):
+    cur = c.execute("SELECT active_group_id FROM users WHERE phone_hash=?", (ph,)).fetchone()
+    if cur and cur["active_group_id"] == gid:
+        return
     c.execute(
         "INSERT INTO users(phone_hash, active_group_id, updated_at) VALUES(?,?,?) "
         "ON CONFLICT(phone_hash) DO UPDATE SET active_group_id=excluded.active_group_id, "
@@ -342,8 +345,11 @@ def _cmd_draw(c, ph):
         return f"Need at least {MIN_MEMBERS} people to draw. {len(ms)} joined so far: share {g['code']}.", []
     pairs = draw_cycle([m["id"] for m in ms])
     by_id = {m["id"]: m for m in ms}
-    for giver, recv in pairs.items():
-        c.execute("UPDATE members SET santa_for_member_id=? WHERE id=?", (recv, giver))
+    # One statement for all pairs (each statement can be a round trip to Turso).
+    cases = " ".join("WHEN ? THEN ?" for _ in pairs)
+    flat = [x for kv in pairs.items() for x in kv]
+    c.execute(f"UPDATE members SET santa_for_member_id = CASE id {cases} END WHERE group_id=?",
+              (*flat, g["id"]))
     c.execute("UPDATE groups SET drawn=1 WHERE id=?", (g["id"],))
     terms = _terms(g)
     outs = []
@@ -458,8 +464,8 @@ def _record_turns(c, ph, inbound, replies, extra, source, gid, pre_names, pre_ha
     for o in extra:
         to = by_hash.get(crypto.phone_hash(o.to), "member")
         rows.append((now, "out", f"Santa Line → {to}", redact(o.text, names), source))
-    c.executemany(
-        "INSERT INTO turns(ts,direction,actor,text_redacted,source) VALUES(?,?,?,?,?)", rows)
+    c.execute("INSERT INTO turns(ts,direction,actor,text_redacted,source) VALUES "
+              + ",".join(["(?,?,?,?,?)"] * len(rows)), [x for r in rows for x in r])
 
 
 # -------------------------------------------------------------- entrypoint ---

@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import time
+from pathlib import Path
 
 from contextlib import asynccontextmanager
 
@@ -131,9 +132,25 @@ async def linq_webhook(request: Request, background: BackgroundTasks):
     return {"ok": True}
 
 
+_PAGE = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+
+
+def _render_page() -> str:
+    digits = re.sub(r"\D", "", os.environ.get("LINQ_PHONE_NUMBER", ""))
+    if len(digits) == 10:
+        digits = "1" + digits
+    if len(digits) >= 11:
+        num = "+" + digits
+        pretty = f"+{digits[0]} ({digits[1:4]}) {digits[4:7]}-{digits[7:11]}" if len(digits) == 11 else num
+        href, attrs = f"sms:{num}?&body=START", ""
+        under = f"Opens Messages to <b>{pretty}</b>. iPhone + iMessage."
+    else:
+        href, attrs = "#try", 'aria-disabled="true"'
+        under = "The texting number goes live soon. Meanwhile, try the bot below."
+    return (_PAGE.replace("{{SMS_HREF}}", href).replace("{{CTA_ATTRS}}", attrs)
+            .replace("{{UNDER_TEXT}}", under))
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
-    # Placeholder until the companion page thread ships the real one.
-    return ("<!doctype html><meta charset=utf-8><title>Santa Line</title>"
-            "<h1>🎅 Santa Line</h1><p>Run your whole Secret Santa by text. Companion page coming soon.</p>"
-            "<p><a href='/api/turns'>Live mirror (JSON)</a></p>")
+    return _render_page()

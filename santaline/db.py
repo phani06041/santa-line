@@ -95,14 +95,42 @@ class _Cursor:
         return [self._row(t) for t in self._cur.fetchall()]
 
 
+class _Cached:
+    """A finished SELECT result, replayable like a cursor."""
+
+    def __init__(self, rows):
+        self._rows = rows
+        self.lastrowid = None
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self):
+        return list(self._rows)
+
+
 class _Conn:
+    """Within one transaction, identical SELECTs are answered from memory until
+    the next write. On Turso every statement can be a network round trip, so
+    this matters more than it looks."""
+
     def __init__(self, raw):
         self.raw = raw
+        self._cache = {}
 
     def execute(self, sql, params=()):
-        return _Cursor(self.raw.execute(sql, tuple(params)))
+        params = tuple(params)
+        is_read = sql.lstrip()[:6].upper() == "SELECT"
+        if is_read:
+            key = (sql, params)
+            if key not in self._cache:
+                self._cache[key] = _Cursor(self.raw.execute(sql, params)).fetchall()
+            return _Cached(self._cache[key])
+        self._cache.clear()
+        return _Cursor(self.raw.execute(sql, params))
 
     def executemany(self, sql, seq):
+        self._cache.clear()
         return self.raw.executemany(sql, list(seq))
 
 
