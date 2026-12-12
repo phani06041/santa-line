@@ -1,0 +1,280 @@
+import base64
+import datetime as dt
+import json
+import random
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from santaline import crypto, db, linq
+from santaline.draw import draw_cycle
+from santaline.handler import handle, parse_new
+from santaline.redact import redact
+
+TODAY = dt.date(2026, 12, 12)
+ORG, PRIYA, RAVI, MEERA = "+1 (415) 555-0100", "+14155550101", "+14155550102", "+14155550103"
+
+
+@pytest.fixture(autouse=True)
+def fresh_db(monkeypatch):
+    monkeypatch.setenv("LINQ_DRY_RUN", "1")
+    db.reset_for_tests(":memory:")
+    yield
+
+
+def say(phone, text, source="linq"):
+    return handle(phone, text, source=source, today=TODAY)
+
+
+def code_from(outs):
+    import re
+    return re.search(r"SANTA-[A-Z0-9]+", outs[0].text).group(0)
+
+
+def setup_group(n_friends=3):
+    outs = say(ORG, "NEW Office Party ₹1000 24 Dec")
+    code = code_from(outs)
+    say(ORG, "NAME Asha")
+    friends = [(PRIYA, "Priya"), (RAVI, "Ravi"), (MEERA, "Meera")][:n_friends]
+    for p, name in friends:
+        say(p, f"JOIN {code} {name}")
+    return code
+
+
+# ----------------------------------------------------------------- parsing
+
+def test_parse_new():
+    assert parse_new("Office Party ₹1000 24 Dec", TODAY) == ("Office Party", "₹1000", "2026-12-24")
+    assert parse_new("Family $50 Dec 25", TODAY) == ("Family", "$50", "2026-12-25")
+    assert parse_new("Gang 500 rs 2027-01-05", TODAY) == ("Gang", "500 rs", "2027-01-05")
+    # Date earlier in the year rolls to next year
+    assert parse_new("Late one 5 Jan", TODAY)[2] == "2027-01-05"
+    assert parse_new("Just a name", TODAY) == ("Just a name", None, None)
+
+
+# -------------------------------------------------------------------- draw
+
+@pytest.mark.parametrize("n", [2, 3, 4, 7, 20])
+def test_draw_is_single_cycle_derangement(n):
+    for seed in range(200):
+        pairs = draw_cycle(range(n), random.Random(seed))
+        assert sorted(pairs) == list(range(n))
+        assert sorted(pairs.values()) == list(range(n))
+        assert all(g != r for g, r in pairs.items())
+        # single cycle: walking from 0 visits everyone
+        seen, cur = set(), 0
+        while cur not in seen:
+            seen.add(cur)
+            cur = pairs[cur]
+        assert len(seen) == n
+
+
+def test_draw_needs_two():
+    with pytest.raises(ValueError):
+        draw_cycle([1])
+
+
+# ----------------------------------------------------------------- handler
+
+def test_start_and_unknown():
+    assert "Santa Line" in say(PRIYA, "START")[0].text
+    assert "Santa Line" in say(PRIYA, "hello there")[0].text
+    assert "didn't catch" in say(PRIYA, "asdf qwerty")[0].text
+
+
+def test_new_join_wish_status():
+    outs = say(ORG, "NEW Office Party ₹1000 24 Dec")
+    assert len(outs) == 1 and outs[0].to == "+14155550100"
+    code = code_from(outs)
+    assert "Office Party" in outs[0].text
+    r = say(PRIYA, f"JOIN {code.lower()} Priya")[0].text
+    assert "Welcome to Office Party, Priya" in r and "#2" in r
+    assert "already in" in say(PRIYA, f"JOIN {code} Priya")[0].text
+    assert "Wishlist saved" in say(PRIYA, "WISH books, dark chocolate, no mugs")[0].text
+    st = say(PRIYA, "STATUS")[0].text
+    assert "2 joined" in st and "1/2 wishlists" in st and "12 days left" in st and "need 1 more" in st
+
+
+def test_join_errors():
+    assert "can't find" in say(PRIYA, "JOIN SANTA-ZZZZ Priya")[0].text
+    code = code_from(say(ORG, "NEW Test"))
+    assert "your name" in say(PRIYA, f"JOIN {code}")[0].text
+    assert "not in a group" in say(RAVI, "WISH socks")[0].text
+
+
+def test_draw_rules():
+    code = code_from(say(ORG, "NEW Small"))
+    say(PRIYA, f"JOIN {code} Priya")
+    assert "at least 3" in say(ORG, "DRAW")[0].text
+    say(RAVI, f"JOIN {code} Ravi")
+    assert "Only the organiser" in say(PRIYA, "DRAW")[0].text
+
+
+def test_full_flow_draw_ask_reply_bought():
+    code = setup_group(3)
+    say(PRIYA, "WISH thrillers")
+    outs = say(ORG, "DRAW")
+    # organiser reply + one private text per other member, each to a different phone
+    assert len(outs) == 4
+    recipients = [o.to for o in outs]
+    assert len(set(recipients)) == 4
+    assert "You're Secret Santa for" in outs[0].text
+    for o in outs[1:]:
+        assert "you're Secret Santa for" in o.text and "₹1000" in o.text
+    # nobody is told they're Santa for themselves
+    names = {"+14155550100": "Asha", PRIYA: "Priya", RAVI: "Ravi", MEERA: "Meera"}
+    for o in outs:
+        assert f"Santa for {names[o.to]}!" not in o.text
+    # closed after draw
+    assert "already been drawn" in say("+14155550199", f"JOIN {code} Late")[0].text
+    assert "already drawn" in say(ORG, "DRAW")[0].text
+
+    # ASK goes to my giftee, REPLY comes back to me
+    ask = say(PRIYA, "ASK do you like fiction?")
+    assert len(ask) == 2 and "anonymously" in ask[0].text
+    giftee_phone = ask[1].to
+    assert giftee_phone != crypto.normalize_phone(PRIYA)
+    assert "Your Secret Santa asks: do you like fiction?" in ask[1].text
+    rep = say(giftee_phone, "REPLY yes, thrillers!")
+    assert rep[1].to == crypto.normalize_phone(PRIYA)
+    assert "replied: yes, thrillers!" in rep[1].text
+
+    # Wishlist update after draw is forwarded to that person's Santa
+    w = say(PRIYA, "WISH actually, plants")
+    assert len(w) == 2 and "plants" in w[1].text
+
+    assert "1/4" in say(RAVI, "BOUGHT")[0].text
+    assert "gifts bought" in say(ORG, "STATUS")[0].text
+
+
+def test_brain_and_real_groups_are_isolated():
+    code = code_from(say("brain:s1:you", "NEW Brain test", source="brain"))
+    assert "can't find" in say(PRIYA, f"JOIN {code} Priya")[0].text
+
+
+def test_phones_not_stored_in_plaintext():
+    setup_group(3)
+    dump = "\n".join(db.get_conn().iterdump())
+    for p in ["4155550100", "4155550101", "4155550102"]:
+        assert p not in dump
+
+
+# ----------------------------------------------------------------- redaction
+
+def test_redact():
+    t = redact("Priya (+1 415 555 0101, priya@x.com) joined SANTA-7K2Q", {"Priya": "Santa B"})
+    assert t == "Santa B ([phone], [email]) joined SANTA-•••"
+
+
+# --------------------------------------------------------------------- HTTP
+
+@pytest.fixture
+def client():
+    from santaline.app import app
+    return TestClient(app)
+
+
+def test_health(client):
+    assert client.get("/api/health").json()["ok"] is True
+    assert client.get("/").status_code == 200
+
+
+def test_brain_multi_user_flow_and_turns_are_redacted(client):
+    def b(text, who="you"):
+        return client.post("/api/brain", json={"text": text, "session_id": "judge1", "as": who}).json()
+    r = b("NEW Office Party ₹1000 24 Dec")
+    assert r["latency_ms"] < 3500
+    import re
+    code = re.search(r"SANTA-[A-Z0-9]+", r["messages"][0]["text"]).group(0)
+    b("NAME Asha")
+    for who in ["priya", "ravi"]:
+        b(f"JOIN {code} {who.title()}", who)
+    d = b("DRAW")
+    assert {m["to"] for m in d["messages"]} == {"you", "priya", "ravi"}
+
+    turns = client.get("/api/turns").json()["turns"]
+    assert len(turns) == 5
+    blob = json.dumps(turns, ensure_ascii=False)
+    for leak in ["Asha", "Priya", "Ravi", code, "brain:"]:
+        assert leak not in blob
+    assert "Santa A" in blob
+
+
+def _signed(secret, body, ts=None, msg_id="msg_1"):
+    ts = int(time.time()) if ts is None else ts
+    return {"webhook-id": msg_id, "webhook-timestamp": str(ts),
+            "webhook-signature": linq.sign(secret, msg_id, ts, body),
+            "content-type": "application/json"}
+
+
+def test_webhook_signature_replay_and_dedupe(client, monkeypatch):
+    secret = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    monkeypatch.setenv("LINQ_WEBHOOK_SECRET", secret)
+    sent = []
+    monkeypatch.setattr(linq, "send", lambda to, text, idempotency_key=None: sent.append((to, text, idempotency_key)))
+    body = json.dumps(linq_event(PRIYA, "START")).encode()
+
+    assert client.post("/webhooks/linq", content=body,
+                       headers=_signed(secret, body)).json() == {"ok": True}
+    assert len(sent) == 1 and sent[0][0] == crypto.normalize_phone(PRIYA) and sent[0][2] == "evt_1:0"
+    # same id again -> ignored
+    assert client.post("/webhooks/linq", content=body,
+                       headers=_signed(secret, body)).json()["duplicate"] is True
+    assert len(sent) == 1
+    # stale timestamp -> rejected
+    old = _signed(secret, body, ts=int(time.time()) - 301, msg_id="msg_2")
+    assert client.post("/webhooks/linq", content=body, headers=old).status_code == 401
+    # tampered body -> rejected
+    h = _signed(secret, body, msg_id="msg_3")
+    assert client.post("/webhooks/linq", content=body + b" ", headers=h).status_code == 401
+
+
+def test_telemetry_hash_matches_node_snippet(monkeypatch):
+    from santaline import telemetry
+    # Node: createHmac("sha256", key).update(`santa-line-dd7914:linq:${raw}`).digest("hex").slice(0,24)
+    import hashlib, hmac
+    exp = "u_" + hmac.new(b"k", b"santa-line-dd7914:linq:+14155550101", hashlib.sha256).hexdigest()[:24]
+    assert telemetry.hashed_person_id("k", "+14155550101") == exp
+    calls = []
+    monkeypatch.setenv("MS_INGEST_KEY", " k ")
+    monkeypatch.setattr(telemetry.httpx, "post", lambda url, **kw: calls.append(kw) or type("R", (), {"status_code": 200})())
+    telemetry._seen.clear()
+    telemetry.track_user("+14155550101"); telemetry.track_user("+14155550101")
+    assert len(calls) == 1 and calls[0]["json"]["hashed_person_id"] == exp
+    assert calls[0]["headers"]["X-MS-Ingest-Key"] == "k"
+    monkeypatch.delenv("MS_INGEST_KEY")
+    telemetry.track_user("+14155550102")
+    assert len(calls) == 1
+
+
+def linq_event(sender, text, **data_overrides):
+    data = {"id": "msg_x", "direction": "inbound", "chat": {"id": "chat_1", "is_group": False},
+            "sender_handle": {"handle": sender}, "parts": [{"type": "text", "value": text}]}
+    data.update(data_overrides)
+    return {"api_version": "v3", "event_id": "evt_1", "event_type": "message.received",
+            "webhook_version": "2026-02-03", "data": data}
+
+
+def test_parse_inbound_shapes():
+    assert linq.parse_inbound(linq_event(PRIYA, "START")) == ("evt_1", PRIYA, "START")
+    assert linq.parse_inbound(linq_event(PRIYA, "x", direction="outbound")) is None
+    assert linq.parse_inbound(linq_event(PRIYA, "x", chat={"is_group": True})) is None
+    assert linq.parse_inbound(linq_event(PRIYA, "x", reconciled_at="2026-12-12T00:00:00Z")) is None
+    assert linq.parse_inbound(linq_event(PRIYA, "x", parts=[{"type": "media", "url": "u"}])) is None
+    assert linq.parse_inbound({**linq_event(PRIYA, "x"), "event_type": "message.delivered"}) is None
+
+
+def test_send_request_shape(monkeypatch):
+    seen = {}
+    class R:
+        status_code, content = 202, b"{}"
+        def json(self): return {}
+    import httpx
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: seen.update(url=url, **kw) or R())
+    monkeypatch.setenv("LINQ_DRY_RUN", "0")
+    monkeypatch.setenv("LINQ_API_KEY", "test-key")
+    linq.send("+14155550101", "hi", idempotency_key="evt_1:0")
+    assert seen["url"] == "https://api.linqapp.com/api/partner/v3/messages"
+    assert seen["headers"] == {"Authorization": "Bearer test-key", "Idempotency-Key": "evt_1:0"}
+    assert seen["json"] == {"to": ["+14155550101"], "message": {"parts": [{"type": "text", "value": "hi"}]}}

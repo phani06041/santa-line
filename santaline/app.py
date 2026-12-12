@@ -1,0 +1,136 @@
+"""Santa Line web service: Linq webhook, judge-facing brain, redacted mirror."""
+import json
+import logging
+import os
+import re
+import secrets
+import time
+
+from contextlib import asynccontextmanager
+
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from . import db, linq, telemetry
+from .handler import handle
+
+log = logging.getLogger("santaline")
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    db.get_conn()
+    yield
+
+
+app = FastAPI(title="Santa Line", docs_url=None, redoc_url=None, lifespan=lifespan)
+
+
+@app.get("/api/health")
+def health():
+    db.get_conn().execute("SELECT 1")
+    return {"ok": True, "service": "santa-line"}
+
+
+@app.get("/api/turns")
+def turns(limit: int = 5, source: str = "all"):
+    """Last N turns, PII already redacted at write time."""
+    limit = max(1, min(limit, 20))
+    q = "SELECT ts, direction, actor, text_redacted, source FROM turns"
+    params: list = []
+    if source in ("linq", "brain"):
+        q += " WHERE source=?"
+        params.append(source)
+    q += " ORDER BY id DESC LIMIT ?"
+    params.append(limit)
+    rows = db.get_conn().execute(q, params).fetchall()
+    return {"turns": [
+        {"ts": int(r["ts"]), "direction": r["direction"], "actor": r["actor"],
+         "text": r["text_redacted"], "source": r["source"]}
+        for r in reversed(rows)]}
+
+
+class BrainIn(BaseModel):
+    text: str = Field(..., max_length=500)
+    session_id: str | None = Field(None, max_length=64)
+    # Lets one browser play several people (organiser + friends) to test DRAW/ASK.
+    as_user: str = Field("you", alias="as", max_length=24)
+
+
+_SAFE = re.compile(r"[^A-Za-z0-9_-]")
+
+
+@app.post("/api/brain")
+def brain(body: BrainIn):
+    """Same handler as the webhook, with fake phones scoped to a browser session.
+
+    Brain groups are tagged source='brain', so they can never be joined from a
+    real phone (and vice versa), and nothing is ever sent over iMessage.
+    """
+    sid = _SAFE.sub("", body.session_id or "") or secrets.token_hex(6)
+    who = _SAFE.sub("", body.as_user) or "you"
+    prefix = f"brain:{sid}:"
+    t0 = time.perf_counter()
+    outs = handle(prefix + who, body.text, source="brain")
+    ms = round((time.perf_counter() - t0) * 1000, 1)
+    return {
+        "session_id": sid,
+        "latency_ms": ms,
+        "messages": [{"to": o.to.removeprefix(prefix), "text": o.text} for o in outs],
+    }
+
+
+def _process_webhook(payload: dict):
+    parsed = linq.parse_inbound(payload)
+    if not parsed:
+        if os.environ.get("LINQ_LOG_PAYLOADS") == "1":
+            log.info("unhandled webhook shape: %s", _shape(payload))
+        return
+    event_id, sender, text = parsed
+    telemetry.track_user(sender)  # real texters only; raw number as Linq sent it
+    for i, o in enumerate(handle(sender, text, source="linq")):
+        try:
+            linq.send(o.to, o.text, idempotency_key=f"{event_id}:{i}")
+        except Exception:
+            log.exception("send failed")
+
+
+def _shape(x):
+    """Keys and types only, never values (for figuring out the payload format)."""
+    if isinstance(x, dict):
+        return {k: _shape(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_shape(x[0])] if x else []
+    return type(x).__name__
+
+
+@app.post("/webhooks/linq")
+async def linq_webhook(request: Request, background: BackgroundTasks):
+    body = await request.body()
+    secret = os.environ.get("LINQ_WEBHOOK_SECRET")
+    if not secret:
+        raise HTTPException(503, "webhook secret not configured")
+    try:
+        msg_id = linq.verify_signature(secret, dict(request.headers), body)
+    except linq.SignatureError as e:
+        raise HTTPException(401, str(e))
+    with db.tx() as c:
+        if c.execute("SELECT 1 FROM webhook_seen WHERE id=?", (msg_id,)).fetchone():
+            return JSONResponse({"ok": True, "duplicate": True})
+        c.execute("INSERT INTO webhook_seen(id, ts) VALUES(?,?)", (msg_id, time.time()))
+        c.execute("DELETE FROM webhook_seen WHERE ts < ?", (time.time() - 86400,))
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        raise HTTPException(400, "bad json")
+    background.add_task(_process_webhook, payload)  # respond fast, work after
+    return {"ok": True}
+
+
+@app.get("/", response_class=HTMLResponse)
+def index():
+    # Placeholder until the companion page thread ships the real one.
+    return ("<!doctype html><meta charset=utf-8><title>Santa Line</title>"
+            "<h1>🎅 Santa Line</h1><p>Run your whole Secret Santa by text. Companion page coming soon.</p>"
+            "<p><a href='/api/turns'>Live mirror (JSON)</a></p>")
