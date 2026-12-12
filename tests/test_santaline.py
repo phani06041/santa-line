@@ -299,3 +299,10 @@ def test_libsql_backend_runs_full_flow(tmp_path, monkeypatch):
     assert len(outs) == 4
     ask = say(PRIYA, "ASK fiction?")
     assert "Your Secret Santa asks" in ask[1].text
+
+
+def test_enc_key_accepts_any_secret(monkeypatch):
+    from cryptography.fernet import Fernet
+    for k in ["render-generated-random-string-xyz", Fernet.generate_key().decode()]:
+        monkeypatch.setenv("PHONE_ENC_KEY", k)
+        assert crypto.decrypt_phone(crypto.encrypt_phone("+14155550101")) == "+14155550101"

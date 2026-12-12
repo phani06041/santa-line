@@ -30,13 +30,22 @@ def phone_hash(phone: str) -> str:
     return hmac.new(_hash_key(), normalize_phone(phone).encode(), hashlib.sha256).hexdigest()
 
 
+def _fernet_key_from(secret: str) -> str:
+    """Accept a real Fernet key, or derive one from any secret string
+    (e.g. a value Render generated)."""
+    import base64
+    try:
+        if len(base64.urlsafe_b64decode(secret.encode())) == 32:
+            return secret
+    except Exception:
+        pass
+    return base64.urlsafe_b64encode(hashlib.sha256(b"santa-line-enc:" + secret.encode()).digest()).decode()
+
+
 def _get_fernet() -> Fernet:
     global _fernet, _fernet_key
-    key = os.environ.get("PHONE_ENC_KEY")
-    if not key:
-        # Dev-only: derive a stable key from the hash key. Set PHONE_ENC_KEY in prod.
-        import base64
-        key = base64.urlsafe_b64encode(hashlib.sha256(b"enc:" + _hash_key()).digest()).decode()
+    secret = os.environ.get("PHONE_ENC_KEY") or ("dev-only:" + _hash_key().decode())
+    key = _fernet_key_from(secret)
     if _fernet is None or key != _fernet_key:
         _fernet = Fernet(key.encode())
         _fernet_key = key

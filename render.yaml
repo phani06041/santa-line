@@ -18,7 +18,7 @@ services:
       - key: PHONE_HASH_KEY
         generateValue: true          # random, set once by Render. Never change it after launch.
       - key: PHONE_ENC_KEY
-        sync: false                  # Fernet key, see README
+        generateValue: true          # random, set once by Render. Never change it after launch.
       - key: TURSO_DATABASE_URL
         sync: false
       - key: TURSO_AUTH_TOKEN
