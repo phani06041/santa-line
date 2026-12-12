@@ -20,7 +20,8 @@ log = logging.getLogger("santaline")
 
 @asynccontextmanager
 async def lifespan(_app):
-    db.get_conn()
+    with db.tx():
+        pass  # open the DB (and sync the Turso replica) before serving
     yield
 
 
@@ -29,8 +30,9 @@ app = FastAPI(title="Santa Line", docs_url=None, redoc_url=None, lifespan=lifesp
 
 @app.get("/api/health")
 def health():
-    db.get_conn().execute("SELECT 1")
-    return {"ok": True, "service": "santa-line"}
+    with db.tx() as c:
+        c.execute("SELECT 1")
+    return {"ok": True, "service": "santa-line", "db": db.backend()}
 
 
 @app.get("/api/turns")
@@ -44,7 +46,8 @@ def turns(limit: int = 5, source: str = "all"):
         params.append(source)
     q += " ORDER BY id DESC LIMIT ?"
     params.append(limit)
-    rows = db.get_conn().execute(q, params).fetchall()
+    with db.tx() as c:
+        rows = c.execute(q, params).fetchall()
     return {"turns": [
         {"ts": int(r["ts"]), "direction": r["direction"], "actor": r["actor"],
          "text": r["text_redacted"], "source": r["source"]}

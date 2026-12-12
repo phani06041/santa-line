@@ -2,10 +2,17 @@
 
 Raw phone numbers are never stored in plain text: members are keyed by an HMAC
 hash, and the number needed for sending is kept Fernet-encrypted.
+
+Backends (same pattern as CityPulse):
+  - plain local SQLite file (default)
+  - Turso via a libsql embedded replica when TURSO_DATABASE_URL is set: reads
+    come from a local copy, writes go to Turso, so groups survive Render
+    free-tier restarts and redeploys.
 """
 import os
 import sqlite3
 import threading
+from pathlib import Path
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS groups (
@@ -13,7 +20,7 @@ CREATE TABLE IF NOT EXISTS groups (
     code TEXT UNIQUE NOT NULL,
     name TEXT NOT NULL,
     budget TEXT,
-    date TEXT,                -- exchange date as the organiser typed it / parsed ISO
+    date TEXT,                -- exchange date, ISO
     organiser_hash TEXT NOT NULL,
     drawn INTEGER NOT NULL DEFAULT 0,
     source TEXT NOT NULL DEFAULT 'linq',  -- 'linq' (real texts) or 'brain' (browser test)
@@ -55,46 +62,113 @@ CREATE INDEX IF NOT EXISTS idx_turns_ts ON turns(ts);
 """
 
 _lock = threading.RLock()
-_conn = None
-_conn_path = None
+_raw = None
+_backend = ""
 
 
-def get_conn() -> sqlite3.Connection:
-    """One shared connection, guarded by a lock (traffic is tiny)."""
-    global _conn, _conn_path
-    path = os.environ.get("SANTA_DB_PATH", "santaline.db")
-    if _conn is None or _conn_path != path:
-        _conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-        _conn.row_factory = sqlite3.Row
-        _conn.execute("PRAGMA foreign_keys = ON")
+class Row(dict):
+    """dict that also allows row[0], like sqlite3.Row."""
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+class _Cursor:
+    def __init__(self, cur):
+        self._cur = cur
+
+    @property
+    def lastrowid(self):
+        return self._cur.lastrowid
+
+    def _row(self, t):
+        if t is None:
+            return None
+        return Row(zip([d[0] for d in self._cur.description], t))
+
+    def fetchone(self):
+        return self._row(self._cur.fetchone())
+
+    def fetchall(self):
+        return [self._row(t) for t in self._cur.fetchall()]
+
+
+class _Conn:
+    def __init__(self, raw):
+        self.raw = raw
+
+    def execute(self, sql, params=()):
+        return _Cursor(self.raw.execute(sql, tuple(params)))
+
+    def executemany(self, sql, seq):
+        return self.raw.executemany(sql, list(seq))
+
+
+def _path() -> str:
+    return os.environ.get("SANTA_DB_PATH", "santaline.db")
+
+
+def _open():
+    global _backend
+    path = _path()
+    if path != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    url = os.environ.get("TURSO_DATABASE_URL", "").strip()
+    if url:
+        import libsql  # pip install libsql
+
+        raw = libsql.connect(path, sync_url=url,
+                             auth_token=os.environ.get("TURSO_AUTH_TOKEN", "").strip())
+        raw.sync()
+        _backend = "turso"
+    else:
+        raw = sqlite3.connect(path, timeout=10, check_same_thread=False)
         if path != ":memory:":
-            _conn.execute("PRAGMA journal_mode = WAL")
-        _conn.executescript(SCHEMA)
-        _conn_path = path
-    return _conn
+            raw.execute("PRAGMA journal_mode=WAL")
+        _backend = "sqlite"
+    raw.executescript(SCHEMA)
+    raw.commit()
+    return raw
+
+
+def backend() -> str:
+    return _backend
 
 
 def reset_for_tests(path: str = ":memory:"):
-    global _conn
-    os.environ["SANTA_DB_PATH"] = path
-    if _conn is not None:
-        _conn.close()
-    _conn = None
-    return get_conn()
+    global _raw
+    with _lock:
+        os.environ["SANTA_DB_PATH"] = path
+        if _raw is not None:
+            try:
+                _raw.close()
+            except Exception:
+                pass
+        _raw = None
 
 
 class tx:
     """`with tx() as c:` runs a block in one locked transaction."""
 
     def __enter__(self):
+        global _raw
         _lock.acquire()
-        self.c = get_conn()
-        self.c.execute("BEGIN IMMEDIATE")
-        return self.c
+        try:
+            if _raw is None:
+                _raw = _open()
+        except Exception:
+            _lock.release()
+            raise
+        return _Conn(_raw)
 
     def __exit__(self, exc_type, exc, tb):
         try:
-            self.c.execute("ROLLBACK" if exc_type else "COMMIT")
+            if exc_type:
+                _raw.rollback()
+            else:
+                _raw.commit()
         finally:
             _lock.release()
         return False

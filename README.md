@@ -8,8 +8,14 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # fill in keys, then export them (e.g. `set -a; . ./.env; set +a`)
 uvicorn santaline.app:app --host 0.0.0.0 --port 8000
-python -m pytest -q    # 21 tests, no network, no sandbox messages
+python -m pytest -q    # 22 tests, no network, no sandbox messages
 ```
+
+## Deploy (Render free + Turso free)
+`render.yaml` runs one free web service. Render's free tier wipes the disk on every restart, so
+data lives in a free [Turso](https://turso.tech) database (libsql embedded replica: reads local,
+writes go to Turso). Locally, leave the Turso vars blank and a plain SQLite file is used.
+`/api/health` shows `"db": "turso"` when connected. See DEPLOY steps in the project thread.
 
 ## Endpoints
 - `GET /api/health` → `{"ok": true}`

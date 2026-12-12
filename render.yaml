@@ -1,0 +1,31 @@
+# Render Blueprint: one free web service. Dashboard -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: santa-line
+    runtime: python
+    plan: free
+    region: oregon          # close to Linq (US) for fast webhook replies
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn santaline.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: SANTA_DB_PATH
+        value: data/santaline.db     # local replica; real data lives in Turso
+      - key: LINQ_DRY_RUN
+        value: "1"                   # set to 0 when you're ready to send real texts
+      - key: PHONE_HASH_KEY
+        generateValue: true          # random, set once by Render. Never change it after launch.
+      - key: PHONE_ENC_KEY
+        sync: false                  # Fernet key, see README
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: LINQ_API_KEY
+        sync: false
+      - key: LINQ_WEBHOOK_SECRET
+        sync: false
+      - key: MS_INGEST_KEY
+        sync: false

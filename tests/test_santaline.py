@@ -155,7 +155,8 @@ def test_brain_and_real_groups_are_isolated():
 
 def test_phones_not_stored_in_plaintext():
     setup_group(3)
-    dump = "\n".join(db.get_conn().iterdump())
+    with db.tx():
+        dump = "\n".join(db._raw.iterdump())
     for p in ["4155550100", "4155550101", "4155550102"]:
         assert p not in dump
 
@@ -176,7 +177,8 @@ def client():
 
 
 def test_health(client):
-    assert client.get("/api/health").json()["ok"] is True
+    h = client.get("/api/health").json()
+    assert h["ok"] is True and h["db"] == "sqlite"
     assert client.get("/").status_code == 200
 
 
@@ -278,3 +280,22 @@ def test_send_request_shape(monkeypatch):
     assert seen["url"] == "https://api.linqapp.com/api/partner/v3/messages"
     assert seen["headers"] == {"Authorization": "Bearer test-key", "Idempotency-Key": "evt_1:0"}
     assert seen["json"] == {"to": ["+14155550101"], "message": {"parts": [{"type": "text", "value": "hi"}]}}
+
+
+def test_libsql_backend_runs_full_flow(tmp_path, monkeypatch):
+    """Same flow on the libsql driver Turso uses (local file, no sync URL)."""
+    libsql = pytest.importorskip("libsql")
+    path = str(tmp_path / "t.db")
+    db.reset_for_tests(path)
+    real_open = db._open
+    def fake_open():
+        raw = libsql.connect(path)
+        raw.executescript(db.SCHEMA)
+        raw.commit()
+        return raw
+    monkeypatch.setattr(db, "_open", fake_open)
+    setup_group(3)
+    outs = say(ORG, "DRAW")
+    assert len(outs) == 4
+    ask = say(PRIYA, "ASK fiction?")
+    assert "Your Secret Santa asks" in ask[1].text
