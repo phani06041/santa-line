@@ -58,7 +58,7 @@
   /* ---------- how it works ---------- */
   .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px;
            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); counter-reset: s; }
-  .steps li { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px;
+  .steps li { min-width: 0; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px;
               position: relative; counter-increment: s; }
   .steps li::before { content: counter(s); position: absolute; top: 12px; right: 14px; font-weight: 700;
                       color: var(--line); font-size: 28px; line-height: 1; }
@@ -66,14 +66,15 @@
   .steps b { display: block; margin-bottom: 2px; }
   .steps p { margin: 0; color: var(--muted); font-size: 14px; }
   code { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--line);
-         padding: 1px 6px; border-radius: 6px; color: var(--ink); white-space: nowrap; }
+         padding: 1px 6px; border-radius: 6px; color: var(--ink);
+         white-space: normal; overflow-wrap: anywhere; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 
   /* ---------- chat bubbles ---------- */
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 12px; }
   .thread { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overscroll-behavior: contain;
             scroll-behavior: smooth; padding: 4px; }
   #thread { height: 340px; }
-  .msg { max-width: 82%; padding: 8px 12px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word;
+  .msg { max-width: 82%; padding: 8px 12px; border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0;
          font-size: 15px; animation: pop .18s ease-out; }
   @keyframes pop { from { transform: scale(.96); opacity: 0; } }
   .msg.in { align-self: flex-end; background: var(--bubble-out); color: #fff; border-bottom-right-radius: 6px; }
