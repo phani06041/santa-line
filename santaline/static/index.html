@@ -59,6 +59,11 @@
   .try button { font: inherit; font-weight: 600; padding: 10px 16px; border: 0; border-radius: 10px;
                 background: var(--ink); color: var(--bg); cursor: pointer; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  #demo { max-height: 460px; overflow-y: auto; }
+  .typing { opacity: .7; font-style: italic; }
+  .chips button:disabled, .try button:disabled { opacity: .4; cursor: default; }
+  .link { background: none !important; color: var(--muted) !important; padding: 0 !important;
+          text-decoration: underline; font: inherit; font-size: 13px; border: 0; cursor: pointer; }
   .chips button { font: 13px ui-monospace, Menlo, monospace; padding: 5px 9px; border-radius: 999px;
                   border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
   footer { margin-top: 48px; text-align: center; color: var(--muted); font-size: 13px; }
@@ -107,15 +112,17 @@
         <input id="t" placeholder="Type a command…" aria-label="Message" maxlength="300" required>
         <button>Send</button>
       </form>
+      <p class="note" id="code" aria-live="polite"></p>
       <div class="chips" id="chips">
-        <button type="button" data-as="you" data-t="NEW Office Party ₹1000 24 Dec">NEW</button>
-        <button type="button" data-as="priya" data-t="JOIN {code} Priya">Priya joins</button>
-        <button type="button" data-as="ravi" data-t="JOIN {code} Ravi">Ravi joins</button>
-        <button type="button" data-as="priya" data-t="WISH thrillers, dark chocolate">Priya WISH</button>
-        <button type="button" data-as="you" data-t="DRAW">DRAW</button>
-        <button type="button" data-as="ravi" data-t="ASK do you like fiction?">Ravi ASKs</button>
-        <button type="button" data-as="you" data-t="STATUS">STATUS</button>
+        <button type="button" data-as="you" data-t="NEW Office Party ₹1000 24 Dec">1 · NEW</button>
+        <button type="button" data-as="priya" data-t="JOIN {code} Priya">2 · Priya joins</button>
+        <button type="button" data-as="ravi" data-t="JOIN {code} Ravi">3 · Ravi joins</button>
+        <button type="button" data-as="priya" data-t="WISH thrillers, dark chocolate">4 · Priya WISH</button>
+        <button type="button" data-as="you" data-t="DRAW">5 · DRAW</button>
+        <button type="button" data-as="ravi" data-t="ASK do you like fiction?">6 · Ravi ASKs</button>
+        <button type="button" data-as="you" data-t="STATUS">7 · STATUS</button>
       </div>
+      <p class="note"><button type="button" id="reset" class="link">Start a fresh demo</button></p>
     </div>
   </section>
 
@@ -147,38 +154,85 @@
   poll(); setInterval(poll, 5000);
 
   // ---- browser demo (same handler as iMessage, via /api/brain) ----
+  // One request at a time, in order, with a session id made up front, so fast
+  // taps can't land in different sessions or race the NEW reply.
   var demo = document.getElementById("demo"), f = document.getElementById("f"),
-      t = document.getElementById("t"), as = document.getElementById("as");
-  var sid = sessionStorage.getItem("santa_sid") || "";
-  var code = "";
+      t = document.getElementById("t"), as = document.getElementById("as"),
+      chips = document.getElementById("chips"), sendBtn = f.querySelector("button"),
+      codeEl = document.getElementById("code"), resetBtn = document.getElementById("reset");
+  var store = window.localStorage;
+  function newSid() {
+    var a = new Uint8Array(8); (window.crypto || window.msCrypto).getRandomValues(a);
+    return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+  var sid = store.getItem("santa_sid") || newSid(); store.setItem("santa_sid", sid);
+  var code = store.getItem("santa_code") || "";
+  var log = []; try { log = JSON.parse(store.getItem("santa_log") || "[]"); } catch (e) { log = []; }
   var names = { you: "You", priya: "Priya", ravi: "Ravi", meera: "Meera" };
+  var queue = Promise.resolve(), pending = 0;
+
+  function bubble(cls, who, text) {
+    return '<div class="who ' + cls + '">' + esc(who) + '</div><div class="msg ' + cls + '">' + esc(text) + "</div>";
+  }
   function add(cls, who, text) {
     if (demo.querySelector(".empty")) demo.innerHTML = "";
-    demo.insertAdjacentHTML("beforeend",
-      '<div class="who ' + cls + '">' + esc(who) + '</div><div class="msg ' + cls + '">' + esc(text) + "</div>");
-    demo.lastElementChild.scrollIntoView({ block: "nearest" });
+    demo.insertAdjacentHTML("beforeend", bubble(cls, who, text));
+    log.push([cls, who, text]); log = log.slice(-40);
+    store.setItem("santa_log", JSON.stringify(log));
+    demo.scrollTop = demo.scrollHeight;
+  }
+  function refresh() {
+    var busy = pending > 0;
+    sendBtn.disabled = busy;
+    sendBtn.textContent = busy ? "…" : "Send";
+    Array.prototype.forEach.call(chips.querySelectorAll("button"), function (b) {
+      b.disabled = busy || (b.dataset.t.indexOf("{code}") >= 0 && !code);
+    });
+    codeEl.innerHTML = code ? "Demo group code: <b>" + esc(code) + "</b>" : "Start with <b>NEW</b>, then tap the joins in order.";
+  }
+  function typing(on) {
+    var el = document.getElementById("typing");
+    if (on && !el) { demo.insertAdjacentHTML("beforeend", '<div class="msg out typing" id="typing">Santa Line is typing…</div>'); demo.scrollTop = demo.scrollHeight; }
+    if (!on && el) el.remove();
+  }
+  function call(body, attempt) {
+    return fetch("/api/brain", { method: "POST", headers: { "Content-Type": "application/json" }, body: body })
+      .then(function (r) { if (r.status >= 500) throw new Error("server " + r.status); return r.json(); })
+      .catch(function (e) {
+        if (attempt >= 2) throw e;
+        var el = document.getElementById("typing"); if (el) el.textContent = "Waking the server up…";
+        return new Promise(function (res) { setTimeout(res, 2000); }).then(function () { return call(body, attempt + 1); });
+      });
   }
   function send(who, text) {
-    if (code) text = text.replace("{code}", code);
-    if (text.indexOf("{code}") >= 0) { add("out", "Santa Line", "Start with NEW first, so there's a code to join."); return; }
-    add("in", names[who] || who, text);
-    fetch("/api/brain", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text, session_id: sid || null, as: who }) })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (d.session_id) { sid = d.session_id; sessionStorage.setItem("santa_sid", sid); }
+    pending++; refresh();
+    queue = queue.then(function () {
+      if (code) text = text.replace("{code}", code);
+      if (text.indexOf("{code}") >= 0) { add("out", "Santa Line", "Start with NEW first, so there's a code to join."); return; }
+      add("in", names[who] || who, text);
+      typing(true);
+      return call(JSON.stringify({ text: text, session_id: sid, as: who }), 0).then(function (d) {
+        typing(false);
         (d.messages || []).forEach(function (m) {
-          var c = m.text.match(/SANTA-[A-Z0-9]+/); if (c && /code/i.test(m.text)) code = c[0];
+          var c = m.text.match(/SANTA-[A-Z0-9]{3,}/);
+          if (c && /code/i.test(m.text)) { code = c[0]; store.setItem("santa_code", code); }
           add("out", "Santa Line → " + (names[m.to] || m.to) + " · " + d.latency_ms + " ms", m.text);
         });
         poll();
-      })
-      .catch(function () { add("out", "Santa Line", "Couldn't reach the bot. Try again."); });
+      }, function () { typing(false); add("out", "Santa Line", "Couldn't reach the bot. Try again in a few seconds."); });
+    }).then(function () { pending--; refresh(); });
   }
-  f.addEventListener("submit", function (e) { e.preventDefault(); var v = t.value.trim(); if (v) { send(as.value, v); t.value = ""; } });
-  document.getElementById("chips").addEventListener("click", function (e) {
-    var b = e.target.closest("button"); if (b) send(b.dataset.as, b.dataset.t);
+  f.addEventListener("submit", function (e) { e.preventDefault(); var v = t.value.trim(); if (v && !pending) { send(as.value, v); t.value = ""; } });
+  chips.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (b && !b.disabled) send(b.dataset.as, b.dataset.t);
   });
+  resetBtn.addEventListener("click", function () {
+    ["santa_sid", "santa_code", "santa_log"].forEach(function (k) { store.removeItem(k); });
+    sid = newSid(); store.setItem("santa_sid", sid); code = ""; log = [];
+    demo.innerHTML = '<div class="empty">New demo started. Tap NEW.</div>'; refresh();
+  });
+  if (log.length) { demo.innerHTML = log.map(function (l) { return bubble(l[0], l[1], l[2]); }).join(""); demo.scrollTop = demo.scrollHeight; }
+  refresh();
 })();
 </script>
 </body>
