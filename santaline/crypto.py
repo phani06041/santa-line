@@ -31,15 +31,13 @@ def phone_hash(phone: str) -> str:
 
 
 def _fernet_key_from(secret: str) -> str:
-    """Accept a real Fernet key, or derive one from any secret string
-    (e.g. a value Render generated)."""
+    """Always derive the Fernet key from the secret (e.g. a value Render
+    generated), so any string works. Passing a value straight through crashed
+    on Render with "Fernet key must be 32 url-safe base64-encoded bytes"."""
     import base64
-    try:
-        if len(base64.urlsafe_b64decode(secret.encode())) == 32:
-            return secret
-    except Exception:
-        pass
-    return base64.urlsafe_b64encode(hashlib.sha256(b"santa-line-enc:" + secret.encode()).digest()).decode()
+    return base64.urlsafe_b64encode(
+        hashlib.sha256(b"santa-line-enc:" + secret.strip().encode()).digest()
+    ).decode()
 
 
 def _get_fernet() -> Fernet:
