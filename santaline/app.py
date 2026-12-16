@@ -161,7 +161,26 @@ def _render_page() -> str:
         href, attrs = "#try", 'aria-disabled="true"'
         under = "The texting number goes live soon. Meanwhile, try it in your browser."
     return (_PAGE.replace("{{SMS_HREF}}", href).replace("{{CTA_ATTRS}}", attrs)
-            .replace("{{UNDER_TEXT}}", under))
+            .replace("{{UNDER_TEXT}}", under).replace("{{DEMO_VIDEO}}", _demo_video()))
+
+
+# The 51 s demo on YouTube (unlisted). DEMO_VIDEO_URL on Render overrides it; set it to "off" to hide.
+DEFAULT_DEMO_VIDEO = "https://youtu.be/AOXnIDIjLnE"
+
+
+def _youtube_id(url: str) -> str:
+    m = re.search(r"(?:youtu\.be/|[?&]v=|/(?:embed|shorts|live)/)([A-Za-z0-9_-]{11})", url or "")
+    return m.group(1) if m else ""
+
+
+def _demo_video() -> str:
+    vid = _youtube_id(os.environ.get("DEMO_VIDEO_URL", DEFAULT_DEMO_VIDEO))
+    if not vid:
+        return ""
+    return ('<section aria-labelledby="demo"><h2 id="demo">🎬 Watch the demo</h2>'
+            '<div class="demo-frame"><iframe src="https://www.youtube-nocookie.com/embed/' + vid + '?rel=0" '
+            'title="Santa Line demo video" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; '
+            'picture-in-picture; fullscreen" allowfullscreen></iframe></div></section>')
 
 
 @app.get("/", response_class=HTMLResponse)

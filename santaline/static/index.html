@@ -123,6 +123,10 @@
 
   footer { margin-top: 48px; text-align: center; color: var(--muted); font-size: 13px; }
   footer a { color: inherit; }
+  footer .credits { line-height: 1.7; }
+  footer .credits a { font-weight: 600; }
+  .demo-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #000; }
+  .demo-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 </style>
 </head>
 <body>
@@ -160,8 +164,13 @@
       Turns marked <em>test</em> came from the browser demo, not real texts.</p>
   </section>
 
+  {{DEMO_VIDEO}}
+
   <footer>
-    Built for Merry Shipmas 2026 · <a href="/api/turns">/api/turns</a> · <a href="/api/health">/api/health</a>
+    <p class="credits">Built for Merry Shipmas 2026 — Linq × iMessage.<br>
+      Code: <a href="https://github.com/phani06041/santa-line" target="_blank" rel="noopener">github.com/phani06041/santa-line</a>
+      · Texting by <a href="https://linqapp.com" target="_blank" rel="noopener">Linq</a></p>
+    <p><a href="/api/turns">/api/turns</a> · <a href="/api/health">/api/health</a></p>
   </footer>
 </main>
 
