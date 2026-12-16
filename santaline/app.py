@@ -177,7 +177,7 @@ def _demo_video() -> str:
     vid = _youtube_id(os.environ.get("DEMO_VIDEO_URL", DEFAULT_DEMO_VIDEO))
     if not vid:
         return ""
-    return ('<section aria-labelledby="demo"><h2 id="demo">🎬 Watch the demo</h2>'
+    return ('<section aria-labelledby="watch-demo"><h2 id="watch-demo">🎬 Watch the demo</h2>'
             '<div class="demo-frame"><iframe src="https://www.youtube-nocookie.com/embed/' + vid + '?rel=0" '
             'title="Santa Line demo video" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; '
             'picture-in-picture; fullscreen" allowfullscreen></iframe></div></section>')
