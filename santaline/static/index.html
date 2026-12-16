@@ -236,6 +236,8 @@
   var sid = store.getItem("santa_sid") || newSid(); store.setItem("santa_sid", sid);
   var code = store.getItem("santa_code") || "";
   var log = []; try { log = JSON.parse(store.getItem("santa_log") || "[]"); } catch (e) { log = []; }
+  // Older saved demos had "· 123 ms" in the label; drop it.
+  log.forEach(function (r) { if (r && r[1]) r[1] = String(r[1]).replace(/ · [\d.]+ ms$/, ""); });
   var names = { you: "You", priya: "Priya", ravi: "Ravi", meera: "Meera" };
   var queue = Promise.resolve(), pending = 0;
 
@@ -284,7 +286,9 @@
         (d.messages || []).forEach(function (m) {
           var c = m.text.match(/SANTA-[A-Z0-9]{3,}/);
           if (c && /code/i.test(m.text)) { code = c[0]; store.setItem("santa_code", code); }
-          add("out", "Santa Line → " + (names[m.to] || m.to) + " · " + d.latency_ms + " ms", m.text);
+          // Say who gets the text and how, instead of a server timing.
+          var to = names[m.to] || m.to;
+          add("out", m.to === who ? "Santa Line → " + to : "Santa Line → " + to + " · 🔒 private text", m.text);
         });
         poll();
       }, function () { typing(false); add("out", "Santa Line", "Couldn't reach the bot. Try again in a few seconds."); });
