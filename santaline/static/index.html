@@ -24,7 +24,7 @@
   /* ---------- hero ---------- */
   .hero { position: relative; overflow: hidden; color: #fff; text-align: center;
           background: radial-gradient(120% 90% at 50% 0%, #d6233f 0%, var(--red-deep) 60%, #5a0815 100%);
-          padding: 44px 20px 56px; }
+          padding: 72px 20px 56px; }
   .hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 28px;
                  background: var(--bg); border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
   .snow { position: absolute; inset: 0; pointer-events: none; }
@@ -94,6 +94,8 @@
   dialog#bot::backdrop { background: rgba(20,8,10,.55); backdrop-filter: blur(3px); }
   @media (max-width: 480px) { dialog#bot { border-radius: 0; width: 100vw; height: 100dvh; } }
   .bot { display: flex; flex-direction: column; height: 100%; }
+  .cur { display:flex; align-items:center; gap:6px; font-size:.8rem; opacity:.85; margin-left:auto }
+  .cur select { font:inherit; border-radius:8px; padding:3px 6px }
   .bot-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
   .avatar { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 22px;
             background: linear-gradient(135deg, #e8334f, var(--red-deep)); }
@@ -179,6 +181,7 @@
     <div class="bot-head">
       <div class="avatar" aria-hidden="true">🎅</div>
       <div class="t"><b id="botTitle">Santa Line</b><br><small>Browser demo · same bot, nothing is texted</small></div>
+      <label class="cur"><span>Budget in</span><select id="cur" aria-label="Budget currency"><option value="₹1000">₹</option><option value="$20">$</option><option value="€20">€</option><option value="£20">£</option></select></label>
       <button class="x" id="closeBot" type="button" aria-label="Close">×</button>
     </div>
     <div class="thread" id="demo"><div class="empty">Tap <b>1 · NEW</b> below to start a group,<br>then tap the next steps in order.</div></div>
@@ -340,6 +343,20 @@
     }
     snow.innerHTML = flakes;
   }
+})();
+</script>
+<script>
+(function () {
+  // Tester note (v3): the budget defaulted to rupees. Pick a currency from the browser's language, and let people change it.
+  var sel = document.getElementById("cur"), nb = document.querySelector('#chips [data-as="you"][data-t^="NEW"]');
+  if (!sel || !nb) return;
+  var l = (navigator.language || "").toLowerCase(), pick = "₹1000";
+  if (/^en-(us|ca|au)/.test(l)) pick = "$20"; else if (/^en-gb/.test(l)) pick = "£20";
+  else if (/^(de|fr|es|it|nl|pt|fi|el|ie|at|be)/.test(l) && !/-br$/.test(l)) pick = "€20";
+  else if (!/-in$|^hi|^te|^ta|^kn|^ml|^mr|^bn|^gu/.test(l) && l) pick = "$20";
+  sel.value = pick;
+  function apply() { nb.dataset.t = "NEW Office Party " + sel.value + " 24 Dec"; }
+  sel.addEventListener("change", apply); apply();
 })();
 </script>
 </body>
