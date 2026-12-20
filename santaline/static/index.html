@@ -158,11 +158,30 @@
   @keyframes dot{50%{transform:translateY(-4px);opacity:.4}}
   #splash p{color:#fff;font-weight:700;margin:10px 0 0;text-align:center}
   @media (prefers-reduced-motion:reduce){.b{animation:none;opacity:1;transform:none}.ink:after,#splash .typing i{animation:none}}
+
+  .nav{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:18px;padding:10px 22px;background:rgba(122,10,28,.92);backdrop-filter:blur(8px);color:#fff;font-weight:600;font-size:14px}
+  .nav a{color:#fff;text-decoration:none;opacity:.85}.nav a:hover,.nav a:focus-visible{opacity:1;text-decoration:underline}
+  .nav .home{font-weight:800;opacity:1;margin-right:auto}
+  .nav .go{background:#fff;color:var(--red);padding:7px 14px;border-radius:999px;opacity:1}
+  @media (max-width:560px){.nav .hide-sm{display:none}}
+  .trywrap{width:min(94vw,860px);margin-left:50%;transform:translateX(-50%);display:flex;gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 4px 18px;justify-content:safe center}
+  .trywrap .col{scroll-snap-align:center;flex:0 0 auto;text-align:center}
+  .trywrap .who{font-weight:700;margin:0 0 8px}
+  @media (max-width:900px){.trywrap{justify-content:flex-start}}
+  .trywrap .phone{width:240px}.trywrap .scr{min-height:0}.msgs{height:330px;overflow:auto;scrollbar-width:none;padding-bottom:6px}.msgs::-webkit-scrollbar{display:none}
+  .trywrap .b{animation:none;opacity:1;transform:none}
+  .trywrap .b.new{animation:pop .35s}
+  .trybar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+  .trybar button{border:0;border-radius:12px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer}
+  .trybar .play{background:var(--green);color:#fff}.trybar .ghost{background:var(--card,#fff);border:1px solid #ddd}
+  .typing2{display:inline-flex;gap:4px}.typing2 i{width:6px;height:6px;border-radius:50%;background:#888;animation:dot 1s infinite}
+  .typing2 i:nth-child(2){animation-delay:.15s}.typing2 i:nth-child(3){animation-delay:.3s}
 </style>
 </head>
 <body>
 <div id="splash" aria-hidden="true"><div><div style="font-size:56px;text-align:center">🎅</div><div class="typing"><i></i><i></i><i></i></div><p>Santa is typing…</p></div></div>
-<header class="hero">
+<nav class="nav" aria-label="Sections"><a class="home" href="#top">🎅 Santa Line</a><a class="hide-sm" href="#how">How it works</a><a href="#try">Try it</a><a class="hide-sm" href="#mirror">Live texts</a><a class="go" href="#try" id="navPlay">▶ Try now</a></nav>
+<header class="hero" id="top">
   <div class="snow" id="snow" aria-hidden="true"></div>
   <div class="hero-inner split">
   <div>
@@ -171,7 +190,7 @@
     <p class="tag">Run your whole Secret Santa by text. Names drawn, wishlists shared, questions asked anonymously. No app, no signup.</p>
     <div class="ctas">
       <a class="cta primary" id="cta" href="{{SMS_HREF}}" {{CTA_ATTRS}}>💬 Text START</a>
-      <button class="cta secondary" id="openBot" type="button">✨ No iPhone? Try it in your browser</button>
+      <a class="cta secondary" href="#try">✨ No iPhone? Try it here</a>
     </div>
     <p class="under">{{UNDER_TEXT}}</p>
     <div class="pills"><span>🎲 Fair draw</span><span>🤫 Anonymous Q&amp;A</span><span>📝 Wishlists</span><span>⏰ Status</span><span>🎉 Christmas reveal</span></div>
@@ -192,6 +211,17 @@
 </header>
 
 <main>
+  <section id="try" aria-labelledby="tryh">
+    <h2 id="tryh">No iPhone? Try it here</h2>
+    <p class="note" style="margin-top:0">Watch one Secret Santa from three phones at once. Swipe to see Priya and Ravi.</p>
+    <div class="trywrap">
+      <div class="col"><p class="who">🎅 You (organiser)</p><div class="phone"><div class="scr"><div class="sb">9:41</div><div class="top"><div class="av">🎅</div>Santa Line ›</div><div class="msgs" id="ph0"></div></div></div></div>
+      <div class="col"><p class="who">👩 Priya</p><div class="phone"><div class="scr"><div class="sb">9:41</div><div class="top"><div class="av">🎅</div>Santa Line ›</div><div class="msgs" id="ph1"></div></div></div></div>
+      <div class="col"><p class="who">👨 Ravi</p><div class="phone"><div class="scr"><div class="sb">9:41</div><div class="top"><div class="av">🎅</div>Santa Line ›</div><div class="msgs" id="ph2"></div></div></div></div>
+    </div>
+    <div class="trybar"><button class="play" id="playEx" type="button">▶ Play a full exchange</button><button class="ghost" id="resetEx" type="button">↺ Start over</button><button class="ghost" id="openBot" type="button">⌨️ Type your own</button></div>
+  </section>
+
   <section aria-labelledby="how">
     <h2 id="how">How it works</h2>
     <ol class="steps">
@@ -377,7 +407,7 @@
   dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
   var cta = document.getElementById("cta");
   if (cta.getAttribute("aria-disabled") === "true") cta.addEventListener("click", function (e) { e.preventDefault(); openBot(); });
-  if (location.hash === "#try") openBot();
+  if (location.hash === "#bot") openBot();
 
   // ---- snow ----
   if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -408,6 +438,35 @@
 document.getElementById('ink').onclick=function(){this.classList.toggle('open')};
 (function(){var t0=Date.now();function hide(){setTimeout(function(){document.getElementById('splash').classList.add('gone')},Math.max(0,900-(Date.now()-t0)))}
 if(document.readyState==='complete')hide();else addEventListener('load',hide);setTimeout(hide,3000)})();
+</script>
+<script>
+(function(){
+var S=[[0,'o','NEW Office Party ₹1000 24 Dec'],[0,'i','🎄 Group made! Share code SANTA-7K2Q'],
+[1,'o','JOIN SANTA-7K2Q Priya'],[1,'i','🎉 Welcome to Office Party, Priya! You\'re #2.'],
+[2,'o','JOIN SANTA-7K2Q Ravi'],[2,'i','🎉 Welcome to Office Party, Ravi! You\'re #3.'],
+[1,'o','WISH fiction books, chai mugs'],[1,'i','📝 Wishlist saved!'],
+[2,'o','WISH board games'],[2,'i','📝 Wishlist saved!'],
+[0,'o','DRAW'],[0,'i','✨ Names drawn for 3 people!\n🎁 You\'re Secret Santa for Ravi. Wishlist: board games'],
+[1,'i','🎁 You\'re Secret Santa for You! Wishlist: not in yet','ink'],[2,'i','🎁 You\'re Secret Santa for Priya! Wishlist: fiction books, chai mugs','ink'],
+[2,'o','ASK paperback or hardcover?'],[2,'i','🤫 Sent to Priya anonymously.'],
+[1,'i','🤫 Your Secret Santa asks: paperback or hardcover?'],[1,'o','REPLY paperback please!'],
+[2,'i','💬 Your giftee replied: paperback please!'],
+[2,'o','BOUGHT'],[2,'i','✅ Marked as bought. 1/3 Santas ready.'],
+[0,'o','REVEAL'],[0,'i','🎉 Merry Christmas! You → Ravi · Ravi → Priya · Priya → You\n🎅 Your Secret Santa was Priya!'],
+[1,'i','🎉 Merry Christmas! … 🎅 Your Secret Santa was Ravi!'],[2,'i','🎉 Merry Christmas! … 🎅 Your Secret Santa was You!']];
+var timer=null,k=0,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function ph(i){return document.getElementById('ph'+i)}
+function clear(){clearTimeout(timer);k=0;for(var i=0;i<3;i++){var e=ph(i);e.querySelectorAll('.b,.cap').forEach(function(x){x.remove()})}}
+function add(st){var e=ph(st[0]),b=document.createElement(st[3]?'button':'div');b.className='b new '+(st[1]=='o'?'bo':'bi')+(st[3]?' ink':'');
+ b.style.whiteSpace='pre-line';if(st[3]){b.innerHTML='<span></span>';b.firstChild.textContent=st[2];b.onclick=function(){b.classList.toggle('open')};b.setAttribute('aria-label','Invisible ink, tap to reveal')}else b.textContent=st[2];
+ e.appendChild(b);if(st[3]){var c=document.createElement('div');c.className='cap';c.textContent='Sent with Invisible Ink · tap to reveal';e.appendChild(c)}
+ e.scrollTop=e.scrollHeight;var col=e.closest('.col');var w=col.parentNode;if(w.scrollWidth>w.clientWidth)w.scrollTo({left:col.offsetLeft-20,behavior:'smooth'})}
+function step(){if(k>=S.length){document.getElementById('playEx').textContent='▶ Play again';return}add(S[k++]);timer=setTimeout(step,reduce?150:(S[k-1][1]=='o'?700:1100))}
+document.getElementById('playEx').onclick=function(){clear();this.textContent='⏸ Playing…';step()};
+document.getElementById('resetEx').onclick=function(){clear();document.getElementById('playEx').textContent='▶ Play a full exchange'};
+document.getElementById('navPlay').addEventListener('click',function(){setTimeout(function(){if(!k)document.getElementById('playEx').click()},500)});
+for(var i=0;i<3;i++){[[0,'i','👋 Tap ▶ Play to watch a whole Secret Santa.']][0][0]=i;add([i,'i',['👋 Press ▶ Play to start the exchange.','👋 I\'m Priya\'s phone.','👋 I\'m Ravi\'s phone.'][i]])}
+})();
 </script>
 </body>
 </html>
