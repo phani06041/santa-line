@@ -385,3 +385,17 @@ def test_invite_only_new(client, monkeypatch):
     assert "invite-only" in sent[-1][1]
     text("+15550000040", "NEW Party")
     assert "Your code" in sent[-1][1]
+
+
+def test_draw_uses_invisible_ink_and_reveal_sends_confetti():
+    code = code_from(say(ORG, "NEW Party"))
+    say(ORG, "NAME Org")
+    say(PRIYA, f"JOIN {code} Priya")
+    say(RAVI, f"JOIN {code} Ravi")
+    assert "Draw names first" in say(ORG, "REVEAL")[0].text
+    outs = say(ORG, "DRAW")
+    assert len(outs) == 3 and all(o.effect == {"type": "bubble", "name": "invisible"} for o in outs[1:])
+    assert "Only the organiser" in say(PRIYA, "REVEAL")[0].text
+    outs = say(ORG, "REVEAL")
+    assert len(outs) == 3 and "Merry Christmas" in outs[0].text and outs[0].text.count("→") == 3
+    assert all(o.effect["name"] == "confetti" and "Your Secret Santa was" in o.text for o in outs[1:])

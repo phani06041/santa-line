@@ -107,7 +107,8 @@ def _process_webhook(payload: dict):
             log.warning("message budget used up; %d replies not sent", len(outs) - i)
             break
         try:
-            linq.send(o.to, o.text, idempotency_key=f"{event_id}:{i}")
+            extra = {"effect": o.effect} if o.effect else {}
+            linq.send(o.to, o.text, idempotency_key=f"{event_id}:{i}", **extra)
             budget.record(o.to)
         except Exception:
             log.exception("send failed")

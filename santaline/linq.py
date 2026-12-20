@@ -85,7 +85,8 @@ def parse_inbound(payload: dict):
     return payload.get("event_id") or data.get("id"), sender, text
 
 
-def send(to_phone: str, text: str, idempotency_key: str | None = None):
+def send(to_phone: str, text: str, idempotency_key: str | None = None,
+         effect: dict | None = None):
     """POST /v3/messages (Linq picks the line, reusing the existing chat).
 
     Dry-run unless LINQ_DRY_RUN=0, since each send spends sandbox quota.
@@ -97,10 +98,11 @@ def send(to_phone: str, text: str, idempotency_key: str | None = None):
     headers = {"Authorization": f"Bearer {os.environ['LINQ_API_KEY']}"}
     if idempotency_key:
         headers["Idempotency-Key"] = idempotency_key
-    r = httpx.post(f"{API_BASE}/messages", headers=headers, timeout=10.0, json={
-        "to": [to_phone],
-        "message": {"parts": [{"type": "text", "value": text}]},
-    })
+    message = {"parts": [{"type": "text", "value": text}]}
+    if effect:
+        message["effect"] = effect  # iMessage invisible ink / confetti
+    r = httpx.post(f"{API_BASE}/messages", headers=headers, timeout=10.0,
+                   json={"to": [to_phone], "message": message})
     if r.status_code >= 300:
         # 2008: sandbox can't text someone who hasn't texted first. 2024: they sent STOP.
         log.warning("linq send failed: %s %s", r.status_code, r.text[:300])

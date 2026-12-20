@@ -31,7 +31,8 @@ HELP = (
     "DRAW · organiser draws names\n"
     "ASK <question> · ask your giftee anonymously\n"
     "REPLY <answer> · answer your Santa\n"
-    "BOUGHT · mark your gift bought"
+    "BOUGHT · mark your gift bought\n"
+    "REVEAL · organiser reveals who was whose Santa"
 )
 WELCOME = (
     "🎅 Santa Line here! I run your whole Secret Santa by text.\n"
@@ -44,7 +45,10 @@ WELCOME = (
 class Outbound:
     to: str          # raw phone (or brain:* handle) of the recipient
     text: str
+    effect: dict | None = None   # iMessage effect via Linq, e.g. invisible ink
 
+INK = {"type": "bubble", "name": "invisible"}
+CONFETTI = {"type": "screen", "name": "confetti"}
 
 # ---------------------------------------------------------------- parsing ---
 
@@ -128,7 +132,7 @@ NL_RULES = [
     (re.compile(r"\b(draw( the)? names|do the draw)\b", re.I), "DRAW"),
 ]
 COMMANDS = {"START", "HELP", "NEW", "JOIN", "WISH", "STATUS", "DRAW", "ASK",
-            "REPLY", "BOUGHT", "LEAVE", "NAME", "SWITCH"}
+            "REPLY", "BOUGHT", "REVEAL", "LEAVE", "NAME", "SWITCH"}
 ALIASES = {"WISHLIST": "WISH", "HI": "START", "HELLO": "START", "MENU": "HELP"}
 
 
@@ -209,8 +213,8 @@ def _terms(g):
     return " ".join(bits)
 
 
-def _out(member, text):
-    return Outbound(crypto.decrypt_phone(member["phone_enc"]), text)
+def _out(member, text, effect=None):
+    return Outbound(crypto.decrypt_phone(member["phone_enc"]), text, effect)
 
 
 # ---------------------------------------------------------------- commands ---
@@ -362,7 +366,7 @@ def _cmd_draw(c, ph):
                 "Text ASK <question> to ask them anonymously. 🤫")
         if giver == me["id"]:
             continue  # organiser gets theirs inside the direct reply below
-        outs.append(_out(by_id[giver], text))
+        outs.append(_out(by_id[giver], text, INK))
     mine = by_id[pairs[me["id"]]]
     reply = (f"✨ Names drawn for {len(ms)} people! Everyone's getting their giftee privately.\n"
              f"🎁 You're Secret Santa for {mine['name']}!\n"
@@ -408,6 +412,31 @@ def _cmd_bought(c, ph):
     ms = _members(c, g["id"])
     done = sum(1 for m in ms if m["bought"] or m["id"] == me["id"])
     return f"✅ Nice! Marked as bought. {done}/{len(ms)} Santas ready in {g['name']}."
+
+
+def _cmd_reveal(c, ph):
+    g, me, err = _need_group(c, ph)
+    if err:
+        return err, []
+    if g["organiser_hash"] != ph:
+        return "Only the organiser can reveal. 🤫", []
+    if not g["drawn"]:
+        return "Draw names first (DRAW), then REVEAL on the day! 🎁", []
+    ms = _members(c, g["id"])
+    by_id = {m["id"]: m for m in ms}
+    chain = "\n".join(f"{m['name']} → {by_id[m['santa_for_member_id']]['name']}"
+                      for m in ms if m["santa_for_member_id"] in by_id)
+    head = f"🎄 Merry Christmas, {g['name']}! Here's who was whose Santa:\n{chain}"
+    santa_of = {m["santa_for_member_id"]: m for m in ms}
+    outs = []
+    for m in ms:
+        if m["id"] == me["id"]:
+            continue
+        s = santa_of.get(m["id"])
+        tail = f"\n🎅 Your Secret Santa was {s['name']}!" if s else ""
+        outs.append(_out(m, head + tail, CONFETTI))
+    mine = santa_of.get(me["id"])
+    return head + (f"\n🎅 Your Secret Santa was {mine['name']}!" if mine else ""), outs
 
 
 def _cmd_leave(c, ph):
@@ -501,6 +530,8 @@ def handle(phone: str, text: str, source: str = "linq", today: dt.date | None = 
             reply, extra = _cmd_reply(c, ph, args)
         elif cmd == "BOUGHT":
             reply = _cmd_bought(c, ph)
+        elif cmd == "REVEAL":
+            reply, extra = _cmd_reveal(c, ph)
         elif cmd == "LEAVE":
             reply = _cmd_leave(c, ph)
         elif cmd == "SWITCH":
