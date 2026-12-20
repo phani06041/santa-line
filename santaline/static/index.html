@@ -46,7 +46,7 @@
   .cta.primary { background: #fff; color: var(--red-deep); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
   .cta.secondary { background: rgba(255,255,255,.12); color: #fff; border: 1.5px solid rgba(255,255,255,.55);
                    font-size: 17px; font-weight: 600; }
-  .cta[aria-disabled="true"] { opacity: .6; pointer-events: none; }
+  .cta[aria-disabled="true"] { pointer-events: none; background: #fff; color: var(--red-deep); box-shadow: none; }
   .under { font-size: 14px; opacity: .85; margin: 12px 0 0; }
   .pills { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
   .pills span { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.14); }
@@ -173,7 +173,7 @@
   .trywrap .b.new{animation:pop .35s}
   .trybar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
   .trybar button{border:0;border-radius:12px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer}
-  .trybar .play{background:var(--green);color:#fff}.trybar .ghost{background:var(--card,#fff);border:1px solid #ddd}
+  .trybar .play{background:var(--green);color:#fff}.trybar .ghost{background:var(--card);color:var(--ink);border:1.5px solid var(--muted)}
   .typing2{display:inline-flex;gap:4px}.typing2 i{width:6px;height:6px;border-radius:50%;background:#888;animation:dot 1s infinite}
   .typing2 i:nth-child(2){animation-delay:.15s}.typing2 i:nth-child(3){animation-delay:.3s}
 </style>
@@ -202,7 +202,7 @@
     <div class="b bo" style="animation-delay:1.3s">DRAW</div>
     <div class="b bi" style="animation-delay:1.8s">✨ Names drawn for 6 people!</div>
     <button class="b bi ink" id="ink" style="animation-delay:2.3s" aria-label="Invisible ink message, tap to reveal"><span>🎁 You're Secret Santa for Priya! Wishlist: books, chai mugs</span></button>
-    <div class="cap">Sent with Invisible Ink · tap to reveal</div>
+    <div class="cap" style="opacity:0;animation:pop .35s 2.3s forwards">Sent with Invisible Ink · tap to reveal</div>
     <div class="b bo" style="animation-delay:2.9s">ASK fiction or non-fiction?</div>
     <div class="b bi" style="animation-delay:3.4s">🤫 Sent to Priya anonymously.</div>
     <div class="b bi" style="animation-delay:3.9s">💬 Priya replied: fiction please! 📚</div>
